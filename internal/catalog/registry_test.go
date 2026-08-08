@@ -15,7 +15,7 @@ func TestCatalogRegistersGamesAndSources(t *testing.T) {
 		t.Fatalf("games=%+v", games)
 	}
 	sources := c.Sources(http.DefaultClient, "test-agent")
-	if len(sources) != 15 {
+	if len(sources) != 16 {
 		t.Fatalf("sources=%d", len(sources))
 	}
 	selected, err := c.Select("starrail", "sportskeeda", sources)
@@ -40,6 +40,10 @@ func TestCatalogRegistersGamesAndSources(t *testing.T) {
 	}
 	selected, err = c.Select("nte", "game8", sources)
 	if err != nil || len(selected) != 1 || selected[0].ID() != "nte-game8" {
+		t.Fatalf("selected=%v err=%v", selected, err)
+	}
+	selected, err = c.Select("nte", "gamerant", sources)
+	if err != nil || len(selected) != 1 || selected[0].ID() != "nte-gamerant" {
 		t.Fatalf("selected=%v err=%v", selected, err)
 	}
 	if _, err := c.Select("bad", "all", sources); err == nil {
