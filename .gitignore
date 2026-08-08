@@ -9,3 +9,10 @@ config.yaml
 # Environment files
 .env
 .env.*
+
+prod.sh
+
+# Binary files
+ogc
+*.exe
+*.exe~
