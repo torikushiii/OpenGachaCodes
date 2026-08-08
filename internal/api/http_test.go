@@ -41,7 +41,7 @@ func TestGameCodes(t *testing.T) {
 		GameSlug: "genshin", Code: "GIFT", CanonicalCode: "GIFT",
 		Status: domain.StatusActive, Rewards: []string{"Primogem ×50"},
 	}}}
-	response := request(Handler{Store: store, Now: func() time.Time { return now }}, http.MethodGet, "/games/genshin/codes")
+	response := request(Handler{Store: store, Now: func() time.Time { return now }}, http.MethodGet, "/genshin")
 	body := strings.TrimSpace(response.Body.String())
 	if response.Code != http.StatusOK || body != `[{"code":"GIFT","rewards":["Primogem x50"]}]` {
 		t.Fatalf("status=%d body=%s", response.Code, body)
@@ -52,19 +52,32 @@ func TestGameCodes(t *testing.T) {
 }
 
 func TestKnownGameWithoutCodesReturnsArray(t *testing.T) {
-	response := request(Handler{Store: &fakeStore{exists: true}}, http.MethodGet, "/games/genshin/codes")
+	response := request(Handler{Store: &fakeStore{exists: true}}, http.MethodGet, "/genshin")
 	if response.Code != http.StatusOK || strings.TrimSpace(response.Body.String()) != "[]" {
 		t.Fatalf("status=%d body=%q", response.Code, response.Body.String())
 	}
 }
 
+func TestBasePathPrefix(t *testing.T) {
+	store := &fakeStore{games: []domain.Game{{Slug: "genshin", Name: "Genshin Impact"}}, exists: true}
+	response := request(Handler{Store: store}, http.MethodGet, "/codes/games")
+	if response.Code != http.StatusOK || !strings.Contains(response.Body.String(), `"slug":"genshin"`) {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+	response = request(Handler{Store: store}, http.MethodGet, "/codes/genshin")
+	if response.Code != http.StatusOK || strings.TrimSpace(response.Body.String()) != "[]" {
+		t.Fatalf("status=%d body=%s", response.Code, response.Body.String())
+	}
+}
+
 func TestUnknownGameAndPath(t *testing.T) {
 	tests := map[string]string{
-		"/games/unknown/codes": `"message":"game not found"`,
-		"/game/genshin/code":   `"message":"not found"`,
-		"/health":              `"message":"not found"`,
+		"/unknown":             `"message":"game not found"`,
+		"/codes/unknown":       `"message":"game not found"`,
+		"/games/genshin/codes": `"message":"not found"`,
 		"/api/v1/games":        `"message":"not found"`,
 		"/games/":              `"message":"not found"`,
+		"/codes":               `"message":"not found"`,
 	}
 	for path, message := range tests {
 		response := request(Handler{Store: &fakeStore{}}, http.MethodGet, path)

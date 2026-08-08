@@ -6,6 +6,9 @@ It normalizes and deduplicates codes, combines reward information, excludes unsu
 
 ## Routes
 
+The public deployment is mounted at `https://api.ennead.cc/codes`, so every route below is
+reachable with or without that prefix: `GET /codes/games` and `GET /games` are equivalent.
+
 ### `GET /games`
 
 Returns all supported games.
@@ -39,9 +42,10 @@ Returns all supported games.
 ]
 ```
 
-### `GET /games/{slug}/codes`
+### `GET /{slug}`
 
-Returns active redemption codes for a supported game using a slug returned by `GET /games`.
+Returns active redemption codes for a supported game using a slug returned by `GET /games`,
+for example `https://api.ennead.cc/codes/zenless`.
 
 ```json
 [
@@ -76,7 +80,9 @@ Errors use a consistent response structure. For example, an unknown game returns
 }
 ```
 
-Other possible error statuses include `405` for unsupported HTTP methods and `500` for internal server errors.
+Because any single-segment path is read as a game slug, unrecognized paths such as `/health`
+also return `game not found`. Other possible error statuses include `405` for unsupported HTTP
+methods and `500` for internal server errors.
 
 ## Request a Game
 

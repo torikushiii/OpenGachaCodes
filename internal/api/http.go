@@ -10,6 +10,9 @@ import (
 	"opengachacodes/internal/domain"
 )
 
+// basePath is the mount point used in production (api.ennead.cc/codes).
+const basePath = "/codes"
+
 type Store interface {
 	ListGames(context.Context) ([]domain.Game, error)
 	GameExists(context.Context, string) (bool, error)
@@ -42,11 +45,12 @@ func (h Handler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusMethodNotAllowed, "method not allowed")
 		return
 	}
-	if r.URL.Path == "/games" {
+	path := trimBasePath(r.URL.Path)
+	if path == "/games" {
 		h.listGames(w, r)
 		return
 	}
-	if slug, ok := gameCodesSlug(r.URL.Path); ok {
+	if slug, ok := gameSlug(path); ok {
 		h.listCodes(w, r, slug)
 		return
 	}
@@ -95,12 +99,26 @@ func (h Handler) listCodes(w http.ResponseWriter, r *http.Request, slug string) 
 	writeJSON(w, http.StatusOK, response)
 }
 
-func gameCodesSlug(path string) (string, bool) {
-	parts := strings.Split(strings.TrimPrefix(path, "/"), "/")
-	if len(parts) != 3 || parts[0] != "games" || parts[2] != "codes" || parts[1] == "" {
+// trimBasePath drops the optional /codes mount prefix so the API answers the
+// same routes whether or not the reverse proxy forwards it.
+func trimBasePath(path string) string {
+	if path == basePath {
+		return "/"
+	}
+	if rest, ok := strings.CutPrefix(path, basePath+"/"); ok {
+		return "/" + rest
+	}
+	return path
+}
+
+// gameSlug matches a single-segment path such as /wuwa. The /games listing is
+// routed before this, so it can never be read as a slug.
+func gameSlug(path string) (string, bool) {
+	slug := strings.TrimPrefix(path, "/")
+	if slug == "" || strings.Contains(slug, "/") {
 		return "", false
 	}
-	return parts[1], true
+	return slug, true
 }
 
 func writeError(w http.ResponseWriter, status int, message string) {
