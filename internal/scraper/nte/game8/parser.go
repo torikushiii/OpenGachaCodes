@@ -19,20 +19,31 @@ func parseHTML(page, sourceURL string, observedAt time.Time) ([]domain.CodeCandi
 	if err != nil {
 		return nil, fmt.Errorf("parse Game8 HTML: %w", err)
 	}
-	heading := doc.Find("h3#hm_1").First()
-	if heading.Length() == 0 {
-		return nil, fmt.Errorf("Game8 active code section not found")
-	}
-	table := heading.NextUntil("h2,h3").Filter("table.a-table").First()
-	if table.Length() == 0 {
+	var table *goquery.Selection
+	var codeColumn, rewardColumn int
+	found := false
+	doc.Find("h2, h3").Each(func(_ int, heading *goquery.Selection) {
+		if found {
+			return
+		}
+		low := strings.ToLower(cleanText(heading.Text()))
+		if strings.Contains(low, "expired") || strings.Contains(low, "livestream") {
+			return
+		}
+		t := heading.NextUntil("h2,h3").Filter("table.a-table").First()
+		if t.Length() == 0 {
+			return
+		}
+		h := tableHeaders(t)
+		c := findColumn(h, "redeem code", "code")
+		r := findColumn(h, "reward")
+		if c < 0 || r < 0 {
+			return
+		}
+		table, codeColumn, rewardColumn, found = t, c, r, true
+	})
+	if !found {
 		return nil, fmt.Errorf("Game8 active code table not found")
-	}
-
-	headers := tableHeaders(table)
-	codeColumn := findColumn(headers, "redeem code", "code")
-	rewardColumn := findColumn(headers, "reward")
-	if codeColumn < 0 || rewardColumn < 0 {
-		return nil, fmt.Errorf("Game8 active table is missing code or reward headers")
 	}
 
 	var candidates []domain.CodeCandidate

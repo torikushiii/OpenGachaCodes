@@ -15,21 +15,34 @@ func parseHTML(page, url string, observed time.Time) ([]domain.CodeCandidate, er
 	if e != nil {
 		return nil, fmt.Errorf("parse Game8 HTML: %w", e)
 	}
-	heading := doc.Find("h3#hm_1").First()
-	if heading.Length() == 0 {
-		return nil, fmt.Errorf("Game8 active code section not found")
-	}
-	table := heading.NextUntil("h2,h3").Filter("table.a-table").First()
-	if table.Length() == 0 {
+	var table *goquery.Selection
+	var headers []string
+	var cc, rc int
+	found := false
+	doc.Find("h2, h3").Each(func(_ int, heading *goquery.Selection) {
+		if found {
+			return
+		}
+		low := strings.ToLower(clean(heading.Text()))
+		if strings.Contains(low, "expired") || strings.Contains(low, "livestream") {
+			return
+		}
+		t := heading.NextUntil("h2,h3").Filter("table.a-table").First()
+		if t.Length() == 0 {
+			return
+		}
+		h := tableHeaders(t)
+		c := findColumn(h, "redeem code", "code")
+		r := findColumn(h, "reward")
+		if c < 0 || r < 0 {
+			return
+		}
+		table, headers, cc, rc, found = t, h, c, r, true
+	})
+	if !found {
 		return nil, fmt.Errorf("Game8 active code table not found")
 	}
-	headers := tableHeaders(table)
-	cc := findColumn(headers, "redeem code", "code")
-	rc := findColumn(headers, "reward")
 	sc := findColumn(headers, "server", "region")
-	if cc < 0 || rc < 0 {
-		return nil, fmt.Errorf("Game8 active table is missing code or reward headers")
-	}
 	var out []domain.CodeCandidate
 	table.Find("tr").Each(func(_ int, row *goquery.Selection) {
 		cells := row.Find("td")
