@@ -15,6 +15,7 @@ import (
 	"opengachacodes/internal/buildinfo"
 	"opengachacodes/internal/catalog"
 	"opengachacodes/internal/config"
+	"opengachacodes/internal/logging"
 	mongodbstore "opengachacodes/internal/repository/mongodb"
 	"opengachacodes/internal/scheduler"
 	"opengachacodes/internal/service"
@@ -30,7 +31,7 @@ func main() {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(2)
 	}
-	logger := slog.New(slog.NewJSONHandler(os.Stderr, nil))
+	logger := slog.New(logging.NewPrettyHandler(os.Stderr, nil))
 
 	rootCtx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
@@ -83,7 +84,7 @@ func main() {
 
 	server := &http.Server{
 		Addr:              cfg.HTTP.Listen,
-		Handler:           api.Handler{Store: store},
+		Handler:           api.LogRequests(logger, api.Handler{Store: store}),
 		ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout:       cfg.HTTP.Timeout,
 		WriteTimeout:      cfg.HTTP.Timeout,
