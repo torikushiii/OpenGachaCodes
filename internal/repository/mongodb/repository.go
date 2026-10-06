@@ -172,6 +172,21 @@ func (r *Repository) DeleteCodes(ctx context.Context, gameSlug string, canonical
 	return nil
 }
 
+func (r *Repository) ExpireUnseenCodes(ctx context.Context, gameSlugs []string, cutoff time.Time) (int64, error) {
+	if len(gameSlugs) == 0 {
+		return 0, nil
+	}
+	result, err := r.codes.UpdateMany(ctx, bson.M{
+		"gameSlug": bson.M{"$in": gameSlugs},
+		"status":   domain.StatusActive,
+		"sources":  bson.M{"$not": bson.M{"$elemMatch": bson.M{"lastSeenAt": bson.M{"$gte": cutoff}}}},
+	}, bson.M{"$set": bson.M{"status": domain.StatusExpired}})
+	if err != nil {
+		return 0, fmt.Errorf("expire unseen codes: %w", err)
+	}
+	return result.ModifiedCount, nil
+}
+
 func (r *Repository) ListActiveCodes(ctx context.Context, gameSlug string, now time.Time) ([]domain.Code, error) {
 	filter := bson.M{
 		"gameSlug": gameSlug,
