@@ -4,8 +4,8 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"slices"
 	"sort"
-	"strings"
 	"time"
 
 	"go.mongodb.org/mongo-driver/v2/bson"
@@ -204,8 +204,12 @@ func mergeCode(existing, incoming domain.Code) domain.Code {
 		if source.Status == "" || source.Status == domain.StatusUnknown {
 			continue
 		}
+		// Official sources decide outright. Among community sources an expired report wins,
+		// since sites often keep dead codes in their active lists but rarely expire live ones.
 		rank := 1
 		if source.Authority == domain.AuthorityOfficial {
+			rank = 3
+		} else if source.Status == domain.StatusExpired {
 			rank = 2
 		}
 		if rank > selectedRank || rank == selectedRank && source.LastSeen.After(selected.LastSeen) {
@@ -223,34 +227,16 @@ func mergeCode(existing, incoming domain.Code) domain.Code {
 	return incoming
 }
 
+// mergeRewards replaces the stored rewards with the latest run's, which the collector has
+// already reconciled across every source. Stored rewards survive only when the latest run
+// reported none, so stale or mis-scraped items do not pile up across runs.
 func mergeRewards(existing, incoming []string) []string {
-	seen := make(map[string]bool, len(existing)+len(incoming))
-	result := make([]string, 0, len(existing)+len(incoming))
-	for _, reward := range incoming {
-		if reward != "" && !seen[reward] {
-			result = append(result, reward)
-			seen[reward] = true
-		}
+	if len(incoming) == 0 {
+		return existing
 	}
-	for _, reward := range existing {
-		if reward == "" || seen[reward] || containsMultipleRewards(reward, incoming) {
-			continue
-		}
-		result = append(result, reward)
-		seen[reward] = true
-	}
+	result := slices.Clone(incoming)
 	sort.Strings(result)
-	return result
-}
-
-func containsMultipleRewards(combined string, rewards []string) bool {
-	matches := 0
-	for _, reward := range rewards {
-		if reward != "" && strings.Contains(combined, reward) {
-			matches++
-		}
-	}
-	return matches >= 2
+	return slices.Compact(result)
 }
 
 func mergeSources(existing, incoming []domain.SourceAttribution) []domain.SourceAttribution {

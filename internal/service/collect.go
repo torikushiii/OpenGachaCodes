@@ -28,6 +28,7 @@ func Collect(ctx context.Context, sources []scraper.Source) CollectionResult {
 func CollectWithTimeout(ctx context.Context, sources []scraper.Source, timeout time.Duration) CollectionResult {
 	result := CollectionResult{}
 	merged := make(map[string]*domain.Code)
+	reports := make(map[*domain.Code][]rewardReport)
 
 	for _, source := range sources {
 		sourceCtx := ctx
@@ -42,11 +43,14 @@ func CollectWithTimeout(ctx context.Context, sources []scraper.Source, timeout t
 			continue
 		}
 		for _, candidate := range candidates {
-			mergeCandidate(merged, candidate)
+			if code := mergeCandidate(merged, candidate); code != nil {
+				reports[code] = append(reports[code], rewardReport{official: candidate.Authority == domain.AuthorityOfficial, rewards: candidate.Rewards})
+			}
 		}
 	}
 
 	for _, code := range merged {
+		code.Rewards = resolveRewards(reports[code])
 		sort.Strings(code.Rewards)
 		sort.Slice(code.Sources, func(i, j int) bool { return code.Sources[i].SourceID < code.Sources[j].SourceID })
 		result.Codes = append(result.Codes, *code)
@@ -57,10 +61,12 @@ func CollectWithTimeout(ctx context.Context, sources []scraper.Source, timeout t
 	return result
 }
 
-func mergeCandidate(merged map[string]*domain.Code, candidate domain.CodeCandidate) {
+// mergeCandidate folds candidate into its merged code and returns that code, or nil when the
+// candidate is unusable. Rewards are resolved separately once every source has reported.
+func mergeCandidate(merged map[string]*domain.Code, candidate domain.CodeCandidate) *domain.Code {
 	canonical := strings.ToUpper(strings.TrimSpace(candidate.Code))
 	if canonical == "" || candidate.GameSlug == "" {
-		return
+		return nil
 	}
 	region := strings.ToLower(strings.TrimSpace(candidate.Region))
 	if region == "" {
@@ -83,9 +89,11 @@ func mergeCandidate(merged map[string]*domain.Code, candidate domain.CodeCandida
 		}
 		merged[key] = code
 	}
-	code.Rewards = appendUnique(code.Rewards, candidate.Rewards...)
 	mergeAttribution(code, candidate)
-	if candidate.Authority == domain.AuthorityOfficial || code.Status == domain.StatusUnknown {
+	// A community source reporting expired overrides other community reports; see the
+	// matching rule in the repository's mergeCode.
+	communityExpired := candidate.Status == domain.StatusExpired && !hasOfficialSource(code.Sources)
+	if candidate.Authority == domain.AuthorityOfficial || code.Status == domain.StatusUnknown || communityExpired {
 		if candidate.Status != "" {
 			code.Status = candidate.Status
 		}
@@ -93,6 +101,88 @@ func mergeCandidate(merged map[string]*domain.Code, candidate domain.CodeCandida
 			code.ExpiresAt = candidate.ExpiresAt
 		}
 	}
+	return code
+}
+
+func hasOfficialSource(sources []domain.SourceAttribution) bool {
+	for _, source := range sources {
+		if source.Authority == domain.AuthorityOfficial {
+			return true
+		}
+	}
+	return false
+}
+
+type rewardReport struct {
+	official bool
+	rewards  []string
+}
+
+type rewardList struct {
+	rewards  []string
+	votes    int
+	official bool
+}
+
+// resolveRewards picks one source's reward list as a whole rather than mixing items, because
+// sources that disagree usually do so wholesale (e.g. two codes' rewards swapped), and a blend
+// of both lists matches neither. Lists are compared after normalizing quantities. An official
+// list wins, then the list most sources agree on, then the earliest source's.
+func resolveRewards(reports []rewardReport) []string {
+	var lists []*rewardList
+	byKey := make(map[string]*rewardList)
+	for _, report := range reports {
+		rewards, key := normalizeRewards(report.rewards)
+		if len(rewards) == 0 {
+			continue
+		}
+		list, exists := byKey[key]
+		if !exists {
+			list = &rewardList{rewards: rewards}
+			byKey[key] = list
+			lists = append(lists, list)
+		}
+		list.votes++
+		list.official = list.official || report.official
+	}
+	if len(lists) == 0 {
+		return nil
+	}
+
+	best := lists[0]
+	for _, list := range lists[1:] {
+		if list.official != best.official {
+			if list.official {
+				best = list
+			}
+		} else if list.votes > best.votes {
+			best = list
+		}
+	}
+	return best.rewards
+}
+
+// normalizeRewards rewrites rewards as "Name ×N" without thousands separators, drops duplicate
+// items, and returns them with a case-insensitive key identifying the list's contents.
+func normalizeRewards(values []string) ([]string, string) {
+	var rewards []string
+	seen := make(map[string]bool)
+	for _, value := range values {
+		name, quantity := domain.SplitReward(value)
+		if name == "" {
+			continue
+		}
+		reward := name
+		if quantity != "" {
+			reward += " ×" + quantity
+		}
+		if key := strings.ToLower(reward); !seen[key] {
+			seen[key] = true
+			rewards = append(rewards, reward)
+		}
+	}
+	sort.Strings(rewards)
+	return rewards, strings.ToLower(strings.Join(rewards, "\x00"))
 }
 
 func mergeAttribution(code *domain.Code, candidate domain.CodeCandidate) {
@@ -125,19 +215,4 @@ func mergeAttribution(code *domain.Code, candidate domain.CodeCandidate) {
 		LastSeen:   candidate.ObservedAt,
 		RevisionID: candidate.RevisionID,
 	})
-}
-
-func appendUnique(existing []string, values ...string) []string {
-	seen := make(map[string]bool, len(existing))
-	for _, value := range existing {
-		seen[value] = true
-	}
-	for _, value := range values {
-		value = strings.TrimSpace(value)
-		if value != "" && !seen[value] {
-			existing = append(existing, value)
-			seen[value] = true
-		}
-	}
-	return existing
 }
