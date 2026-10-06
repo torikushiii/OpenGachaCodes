@@ -1,6 +1,9 @@
 package fandom
 
 import (
+	"os"
+	"reflect"
+	"sort"
 	"testing"
 	"time"
 
@@ -19,5 +22,45 @@ func TestParseHTMLCodesRewardsAndDuration(t *testing.T) {
 	}
 	if candidates[1].Status != domain.StatusExpired || candidates[1].ExpiresAt == nil {
 		t.Fatalf("candidate=%+v", candidates[1])
+	}
+}
+
+func TestParseHTMLFixtureHonoursDurationClass(t *testing.T) {
+	page, err := os.ReadFile("testdata/redemption_codes.html")
+	if err != nil {
+		t.Fatal(err)
+	}
+	observedAt := time.Date(2026, 10, 7, 0, 0, 0, 0, time.UTC)
+	candidates, err := parseHTML(string(page), "https://wutheringwaves.fandom.com/wiki/Redemption_Code", observedAt, 143093)
+	if err != nil {
+		t.Fatal(err)
+	}
+	byCode := make(map[string]domain.CodeCandidate, len(candidates))
+	for _, candidate := range candidates {
+		byCode[candidate.Code] = candidate
+	}
+	var active []string
+	for code, candidate := range byCode {
+		if candidate.Status != domain.StatusExpired {
+			active = append(active, code)
+		}
+	}
+	sort.Strings(active)
+	if want := []string{"WUTHERINGGIFT"}; !reflect.DeepEqual(active, want) {
+		t.Fatalf("active=%v want=%v", active, want)
+	}
+	for _, code := range []string{"WUWA4PC", "PTTMYZSOM", "BAHAMUTKXMHM", "DCARD3VN7M"} {
+		candidate, ok := byCode[code]
+		if !ok || candidate.Status != domain.StatusExpired {
+			t.Errorf("code %q: candidate=%+v ok=%v", code, candidate, ok)
+		}
+	}
+	// A bg-old row without a usable date stays expired without an expiry date,
+	// a bg-old row with a past date keeps it.
+	if candidate := byCode["WUWA4PC"]; candidate.ExpiresAt != nil {
+		t.Errorf("WUWA4PC expiresAt=%v want nil", candidate.ExpiresAt)
+	}
+	if candidate := byCode["HEARTOFSWORD"]; candidate.ExpiresAt == nil {
+		t.Errorf("HEARTOFSWORD expiresAt=nil want a date")
 	}
 }

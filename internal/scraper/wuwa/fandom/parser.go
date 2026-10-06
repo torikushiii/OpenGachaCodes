@@ -41,7 +41,13 @@ func parseHTML(page, sourceURL string, observedAt time.Time, revisionID int64) (
 			if !looksLikeCode(code) || isChina(cells.Eq(serverColumn).Text()) {
 				return
 			}
-			status, expiresAt := duration(cells.Eq(durationColumn).Text(), observedAt)
+			durationCell := cells.Eq(durationColumn)
+			status, expiresAt := duration(durationCell.Text(), observedAt)
+			// The wiki paints past codes with bg-old, whose duration text can
+			// still read "Valid until: Unknown".
+			if durationCell.HasClass("bg-old") {
+				status = domain.StatusExpired
+			}
 			candidates = append(candidates, domain.CodeCandidate{
 				GameSlug:   "wuwa",
 				Code:       code,

@@ -39,24 +39,34 @@ func parseMarkdown(markdown, sourceURL string, observedAt time.Time) ([]domain.C
 		}
 		codeCell := cleanMarkdown(cells[1])
 		lowerCodeCell := strings.ToLower(codeCell)
-		if strings.Contains(lowerCodeCell, "latest codes") || strings.Contains(lowerCodeCell, "expired") {
+		if strings.Contains(lowerCodeCell, "latest codes") {
 			continue
 		}
 		match := codePrefix.FindStringSubmatch(codeCell)
 		if match == nil || !looksLikeCode(match[1]) {
 			continue
 		}
-		candidates = append(candidates, domain.CodeCandidate{
+		// Rows flagged Expired stay in the list, without rewards, so the merge
+		// layer knows the code is dead.
+		status := domain.StatusActive
+		if strings.Contains(lowerCodeCell, "expired") {
+			status = domain.StatusExpired
+		}
+		candidate := domain.CodeCandidate{
 			GameSlug:   "endfield",
 			Code:       match[1],
 			Rewards:    parseRewards(cells[2]),
 			Region:     "global",
-			Status:     domain.StatusActive,
+			Status:     status,
 			SourceID:   "endfield-mobalytics",
 			SourceURL:  sourceURL,
 			Authority:  domain.AuthorityCommunity,
 			ObservedAt: observedAt,
-		})
+		}
+		if status == domain.StatusExpired {
+			candidate.Rewards = nil
+		}
+		candidates = append(candidates, candidate)
 	}
 	if len(candidates) == 0 {
 		return nil, fmt.Errorf("Mobalytics active code table contains no valid codes")
