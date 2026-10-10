@@ -38,6 +38,10 @@ Returns all supported games.
   {
     "slug": "nte",
     "name": "Neverness to Everness"
+  },
+  {
+    "slug": "czn",
+    "name": "Chaos Zero Nightmare"
   }
 ]
 ```

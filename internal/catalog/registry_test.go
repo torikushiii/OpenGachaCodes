@@ -8,14 +8,17 @@ import (
 func TestCatalogRegistersGamesAndSources(t *testing.T) {
 	c := New()
 	games := c.Games()
-	if len(games) != 6 {
+	if len(games) != 7 {
 		t.Fatalf("games=%d", len(games))
 	}
 	if games[0].Slug != "genshin" || games[0].Name != "Genshin Impact" || games[1].Slug != "starrail" || games[1].Name != "Honkai: Star Rail" || games[2].Slug != "zenless" || games[2].Name != "Zenless Zone Zero" || games[3].Slug != "endfield" || games[3].Name != "Arknights: Endfield" || games[4].Slug != "wuwa" || games[4].Name != "Wuthering Waves" || games[5].Slug != "nte" || games[5].Name != "Neverness to Everness" {
 		t.Fatalf("games=%+v", games)
 	}
+	if games[6].Slug != "czn" || games[6].Name != "Chaos Zero Nightmare" {
+		t.Fatalf("game=%+v", games[6])
+	}
 	sources := c.Sources(http.DefaultClient, "test-agent")
-	if len(sources) != 14 {
+	if len(sources) != 15 {
 		t.Fatalf("sources=%d", len(sources))
 	}
 	selected, err := c.Select("starrail", "game8", sources)
@@ -36,6 +39,14 @@ func TestCatalogRegistersGamesAndSources(t *testing.T) {
 	}
 	selected, err = c.Select("nte", "game8", sources)
 	if err != nil || len(selected) != 1 || selected[0].ID() != "nte-game8" {
+		t.Fatalf("selected=%v err=%v", selected, err)
+	}
+	selected, err = c.Select("czn", "game8", sources)
+	if err != nil || len(selected) != 1 || selected[0].ID() != "czn-game8" {
+		t.Fatalf("selected=%v err=%v", selected, err)
+	}
+	selected, err = c.SourcesFor("czn", "game8", http.DefaultClient, "test-agent")
+	if err != nil || len(selected) != 1 || selected[0].GameSlug() != "czn" || selected[0].URL() != "https://game8.co/games/Chaos-Zero-Nightmare/archives/557967" {
 		t.Fatalf("selected=%v err=%v", selected, err)
 	}
 	if _, err := c.Select("bad", "all", sources); err == nil {
