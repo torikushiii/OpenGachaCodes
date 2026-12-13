@@ -31,6 +31,7 @@ type apiResponse struct {
 	} `json:"data"`
 }
 type module struct {
+	Type          int            `json:"module_type"`
 	ExchangeGroup *exchangeGroup `json:"exchange_group"`
 }
 type exchangeGroup struct {

@@ -68,7 +68,7 @@ func TestSourceErrors(t *testing.T) {
 		{name: "http", code: http.StatusTooManyRequests, body: `{}`},
 		{name: "json", code: http.StatusOK, body: `{`},
 		{name: "api", code: http.StatusOK, body: `{"retcode":-1,"message":"failed"}`},
-		{name: "no codes", code: http.StatusOK, body: `{"retcode":0,"data":{"modules":[{}]}}`},
+		{name: "invalid module", code: http.StatusOK, body: `{"retcode":0,"data":{"modules":[{}]}}`},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {

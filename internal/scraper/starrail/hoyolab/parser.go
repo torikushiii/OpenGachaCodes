@@ -17,10 +17,20 @@ var itemNames = map[string]string{
 }
 
 func parse(payload apiResponse, sourceURL string, observedAt time.Time) ([]domain.CodeCandidate, error) {
+	var recognized bool
 	var out []domain.CodeCandidate
 	for _, m := range payload.Data.Modules {
 		if m.ExchangeGroup == nil {
+			// Guide modules are normal between campaigns; type 7 is the exchange module.
+			if m.Type == 7 {
+				return nil, fmt.Errorf("HoYoLAB exchange module missing exchange group")
+			}
+			recognized = recognized || m.Type > 0
 			continue
+		}
+		recognized = true
+		if m.ExchangeGroup.Bonuses == nil {
+			return nil, fmt.Errorf("HoYoLAB exchange group missing bonuses")
 		}
 		for _, b := range m.ExchangeGroup.Bonuses {
 			code := strings.TrimSpace(b.ExchangeCode)
@@ -30,8 +40,8 @@ func parse(payload apiResponse, sourceURL string, observedAt time.Time) ([]domai
 			out = append(out, domain.CodeCandidate{GameSlug: "starrail", Code: code, Rewards: rewards(b.IconBonuses), Region: "global", Status: domain.StatusActive, SourceID: "starrail-hoyolab", SourceURL: sourceURL, Authority: domain.AuthorityOfficial, ObservedAt: observedAt})
 		}
 	}
-	if len(out) == 0 {
-		return nil, fmt.Errorf("HoYoLAB response contains no active exchange codes")
+	if !recognized {
+		return nil, fmt.Errorf("HoYoLAB response contains no recognizable modules")
 	}
 	return out, nil
 }

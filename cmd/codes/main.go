@@ -42,7 +42,11 @@ func main() {
 		fmt.Fprintf(os.Stderr, "%s: %v\n", sourceErr.SourceID, sourceErr.Err)
 	}
 	if len(result.Codes) == 0 {
-		os.Exit(1)
+		if len(result.Errors) > 0 {
+			os.Exit(1)
+		}
+		fmt.Println("[]")
+		return
 	}
 
 	encoder := json.NewEncoder(os.Stdout)

@@ -18,10 +18,20 @@ var itemNames = map[string]string{
 }
 
 func parse(payload apiResponse, sourceURL string, observedAt time.Time) ([]domain.CodeCandidate, error) {
+	var recognized bool
 	var candidates []domain.CodeCandidate
 	for _, module := range payload.Data.Modules {
 		if module.ExchangeGroup == nil {
+			// Guide modules are normal between campaigns; type 7 is the exchange module.
+			if module.Type == 7 {
+				return nil, fmt.Errorf("HoYoLAB exchange module missing exchange group")
+			}
+			recognized = recognized || module.Type > 0
 			continue
+		}
+		recognized = true
+		if module.ExchangeGroup.Bonuses == nil {
+			return nil, fmt.Errorf("HoYoLAB exchange group missing bonuses")
 		}
 		for _, bonus := range module.ExchangeGroup.Bonuses {
 			code := strings.TrimSpace(bonus.ExchangeCode)
@@ -41,8 +51,8 @@ func parse(payload apiResponse, sourceURL string, observedAt time.Time) ([]domai
 			})
 		}
 	}
-	if len(candidates) == 0 {
-		return nil, fmt.Errorf("HoYoLAB response contains no active exchange codes")
+	if !recognized {
+		return nil, fmt.Errorf("HoYoLAB response contains no recognizable modules")
 	}
 	return candidates, nil
 }
