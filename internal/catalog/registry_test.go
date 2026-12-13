@@ -21,7 +21,7 @@ func TestCatalogRegistersGamesAndSources(t *testing.T) {
 		t.Fatalf("game=%+v", games[7])
 	}
 	sources := c.Sources(http.DefaultClient, "test-agent")
-	if len(sources) != 16 {
+	if len(sources) != 17 {
 		t.Fatalf("sources=%d", len(sources))
 	}
 	selected, err := c.Select("starrail", "game8", sources)
@@ -38,6 +38,10 @@ func TestCatalogRegistersGamesAndSources(t *testing.T) {
 	}
 	selected, err = c.Select("wuwa", "fandom", sources)
 	if err != nil || len(selected) != 1 || selected[0].ID() != "wuwa-fandom" {
+		t.Fatalf("selected=%v err=%v", selected, err)
+	}
+	selected, err = c.Select("wuwa", "wikigg", sources)
+	if err != nil || len(selected) != 1 || selected[0].ID() != "wuwa-wikigg" || selected[0].URL() != "https://wutheringwaves.wiki.gg/wiki/Redemption_Code" {
 		t.Fatalf("selected=%v err=%v", selected, err)
 	}
 	selected, err = c.Select("nte", "game8", sources)

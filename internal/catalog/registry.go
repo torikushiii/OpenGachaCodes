@@ -70,7 +70,7 @@ func (c Catalog) SourcesFor(game, alias string, client *http.Client, userAgent s
 				return []scraper.Source{source}, nil
 			}
 		}
-		if alias != "hoyolab" && alias != "game8" && alias != "fandom" {
+		if alias != "hoyolab" && alias != "game8" && alias != "fandom" && alias != "wikigg" {
 			return nil, fmt.Errorf("unsupported source %q", alias)
 		}
 		return nil, fmt.Errorf("source %q is not configured", alias)
@@ -100,7 +100,7 @@ func (c Catalog) Select(game, alias string, sources []scraper.Source) ([]scraper
 			return []scraper.Source{source}, nil
 		}
 	}
-	if alias != "hoyolab" && alias != "game8" && alias != "fandom" {
+	if alias != "hoyolab" && alias != "game8" && alias != "fandom" && alias != "wikigg" {
 		return nil, fmt.Errorf("unsupported source %q", alias)
 	}
 	return nil, fmt.Errorf("source %q is not configured", alias)
