@@ -36,6 +36,26 @@ func TestParseHTMLKeepsActiveAndExpiredCodes(t *testing.T) {
 	}
 }
 
+func TestExpiration(t *testing.T) {
+	now := time.Date(2026, 12, 13, 10, 0, 0, 0, time.UTC)
+	for input, want := range map[string]string{
+		"Expiry Date: 12/13/2026 23:59 (PST)": "2026-12-14T07:59:00Z",
+		"Expiry Date: 7/1/2026 23:59 (PDT)":   "2026-07-02T06:59:00Z",
+		"Expiry Date: 12/13/2026 10:00 (UTC)": "2026-12-13T10:00:00Z",
+		"Expiry Date: 05/13/2026":             "2026-05-13T00:00:00Z",
+		"Expiry Date: 12/13/2026 23:59 (XYZ)": "",
+		"Expiry Date: TBD":                    "",
+	} {
+		got := ""
+		if expires := expiration(input, now); expires != nil {
+			got = expires.Format(time.RFC3339)
+		}
+		if got != want {
+			t.Errorf("expiration(%q) = %q, want %q", input, got, want)
+		}
+	}
+}
+
 func TestParseHTMLFixture(t *testing.T) {
 	page, err := os.ReadFile("testdata/codes_page.html")
 	if err != nil {

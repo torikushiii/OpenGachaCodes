@@ -12,7 +12,7 @@ import (
 	"opengachacodes/internal/domain"
 )
 
-var expiryDate = regexp.MustCompile(`(?i)expiry date:\s*(\d{1,2}/\d{1,2}/\d{4})`)
+var expiryDate = regexp.MustCompile(`(?i)expiry date:\s*(\d{1,2}/\d{1,2}/\d{4})(?:\s+(\d{1,2}:\d{2})(?:\s*\(([A-Z]+)\))?)?`)
 
 func parseHTML(page, sourceURL string, observedAt time.Time) ([]domain.CodeCandidate, error) {
 	doc, err := goquery.NewDocumentFromReader(strings.NewReader(page))
@@ -255,10 +255,25 @@ func expiration(value string, now time.Time) *time.Time {
 		return nil
 	}
 	match := expiryDate.FindStringSubmatch(cleaned)
-	if len(match) < 2 {
+	if match == nil {
 		return nil
 	}
-	parsed, err := time.ParseInLocation("1/2/2006", match[1], now.Location())
+	layout, date, zone := "1/2/2006", match[1], now.Location()
+	if match[2] != "" {
+		layout += " 15:04"
+		date += " " + match[2]
+		switch strings.ToUpper(match[3]) {
+		case "PST":
+			zone = time.FixedZone("PST", -8*60*60)
+		case "PDT":
+			zone = time.FixedZone("PDT", -7*60*60)
+		case "UTC", "GMT":
+			zone = time.UTC
+		default:
+			return nil
+		}
+	}
+	parsed, err := time.ParseInLocation(layout, date, zone)
 	if err != nil {
 		return nil
 	}
