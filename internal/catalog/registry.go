@@ -11,6 +11,7 @@ import (
 	"opengachacodes/internal/scraper/endfield"
 	"opengachacodes/internal/scraper/genshin"
 	"opengachacodes/internal/scraper/nte"
+	"opengachacodes/internal/scraper/petitplanet"
 	starrail "opengachacodes/internal/scraper/starrail"
 	"opengachacodes/internal/scraper/wuwa"
 	"opengachacodes/internal/scraper/zenless"
@@ -34,6 +35,7 @@ func New() Catalog {
 		{Game: domain.Game{Slug: "wuwa", Name: "Wuthering Waves"}, Factory: wuwa.Sources},
 		{Game: domain.Game{Slug: "nte", Name: "Neverness to Everness"}, Factory: nte.Sources},
 		{Game: domain.Game{Slug: "czn", Name: "Chaos Zero Nightmare"}, Factory: czn.Sources},
+		{Game: domain.Game{Slug: "petitplanet", Name: "Petit Planet"}, Factory: petitplanet.Sources},
 	}}
 }
 

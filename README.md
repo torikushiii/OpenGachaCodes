@@ -42,6 +42,10 @@ Returns all supported games.
   {
     "slug": "czn",
     "name": "Chaos Zero Nightmare"
+  },
+  {
+    "slug": "petitplanet",
+    "name": "Petit Planet"
   }
 ]
 ```
