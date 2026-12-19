@@ -32,12 +32,17 @@ func parseHTML(html, sourceURL string, observed time.Time, revision int64) ([]do
 			if cells.Length() <= dc || cells.Length() <= cc {
 				return
 			}
-			code := codeText(cells.Eq(cc))
-			if !looksLikeCode(code) || isChina(cells.Eq(sc).Text()) {
+			if isChina(cells.Eq(sc).Text()) {
 				return
 			}
 			status, expiry := duration(cells.Eq(dc).Text(), observed)
-			out = append(out, domain.CodeCandidate{GameSlug: "starrail", Code: code, Rewards: splitRewards(cells.Eq(rc)), Region: region(cells.Eq(sc).Text()), Status: status, ExpiresAt: expiry, SourceID: "starrail-fandom", SourceURL: sourceURL, Authority: domain.AuthorityCommunity, ObservedAt: observed, RevisionID: revision})
+			rewards := splitRewards(cells.Eq(rc))
+			for _, code := range codeTexts(cells.Eq(cc)) {
+				if !looksLikeCode(code) {
+					continue
+				}
+				out = append(out, domain.CodeCandidate{GameSlug: "starrail", Code: code, Rewards: rewards, Region: region(cells.Eq(sc).Text()), Status: status, ExpiresAt: expiry, SourceID: "starrail-fandom", SourceURL: sourceURL, Authority: domain.AuthorityCommunity, ObservedAt: observed, RevisionID: revision})
+			}
 		})
 	})
 	if len(out) == 0 {
@@ -84,11 +89,48 @@ func appendUnique(a []string, v string) []string {
 	return append(a, v)
 }
 
-func codeText(cell *goquery.Selection) string {
-	if code := clean(cell.Find("code").First().Text()); code != "" {
-		return code
+// codeTexts returns every code in a cell. Editors list codes that share one set
+// of rewards in a single cell separated by <br>, so a cell can hold more than one.
+func codeTexts(cell *goquery.Selection) []string {
+	var codes []string
+	cell.Find("code").Each(func(_ int, c *goquery.Selection) {
+		if v := clean(c.Text()); v != "" {
+			codes = append(codes, v)
+		}
+	})
+	if len(codes) > 0 {
+		return codes
 	}
-	return clean(cell.Text())
+	for _, line := range splitLines(cell) {
+		if v := clean(line); v != "" {
+			codes = append(codes, v)
+		}
+	}
+	return codes
+}
+
+// splitLines reads a cell's text with <br> treated as a line break. Text()
+// alone concatenates text nodes without any separator, which fuses codes that
+// markup is the only thing keeping apart.
+func splitLines(cell *goquery.Selection) []string {
+	var lines []string
+	var line strings.Builder
+	var walk func(*goquery.Selection)
+	walk = func(sel *goquery.Selection) {
+		sel.Contents().Each(func(_ int, node *goquery.Selection) {
+			switch {
+			case node.Is("br"):
+				lines = append(lines, line.String())
+				line.Reset()
+			case node.Contents().Length() > 0:
+				walk(node)
+			default:
+				line.WriteString(node.Text())
+			}
+		})
+	}
+	walk(cell)
+	return append(lines, line.String())
 }
 
 func duration(raw string, now time.Time) (domain.Status, *time.Time) {
