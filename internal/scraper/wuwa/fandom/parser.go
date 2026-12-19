@@ -37,8 +37,7 @@ func parseHTML(page, sourceURL string, observedAt time.Time, revisionID int64) (
 			if cells.Length() <= durationColumn {
 				return
 			}
-			code := codeText(cells.Eq(codeColumn))
-			if !looksLikeCode(code) || isChina(cells.Eq(serverColumn).Text()) {
+			if isChina(cells.Eq(serverColumn).Text()) {
 				return
 			}
 			durationCell := cells.Eq(durationColumn)
@@ -48,19 +47,25 @@ func parseHTML(page, sourceURL string, observedAt time.Time, revisionID int64) (
 			if durationCell.HasClass("bg-old") {
 				status = domain.StatusExpired
 			}
-			candidates = append(candidates, domain.CodeCandidate{
-				GameSlug:   "wuwa",
-				Code:       code,
-				Rewards:    splitRewards(cells.Eq(rewardColumn)),
-				Region:     "global",
-				Status:     status,
-				ExpiresAt:  expiresAt,
-				SourceID:   "wuwa-fandom",
-				SourceURL:  sourceURL,
-				Authority:  domain.AuthorityCommunity,
-				ObservedAt: observedAt,
-				RevisionID: revisionID,
-			})
+			rewards := splitRewards(cells.Eq(rewardColumn))
+			for _, code := range codeTexts(cells.Eq(codeColumn)) {
+				if !looksLikeCode(code) {
+					continue
+				}
+				candidates = append(candidates, domain.CodeCandidate{
+					GameSlug:   "wuwa",
+					Code:       code,
+					Rewards:    rewards,
+					Region:     "global",
+					Status:     status,
+					ExpiresAt:  expiresAt,
+					SourceID:   "wuwa-fandom",
+					SourceURL:  sourceURL,
+					Authority:  domain.AuthorityCommunity,
+					ObservedAt: observedAt,
+					RevisionID: revisionID,
+				})
+			}
 		})
 	})
 	if len(candidates) == 0 {
@@ -86,11 +91,48 @@ func exactColumn(headers []string, name string) int {
 	return -1
 }
 
-func codeText(cell *goquery.Selection) string {
-	if code := cleanText(cell.Find("code").First().Text()); code != "" {
-		return code
+// codeTexts returns every code in a cell. Editors list codes that share one set
+// of rewards in a single cell separated by <br>, so a cell can hold more than one.
+func codeTexts(cell *goquery.Selection) []string {
+	var codes []string
+	cell.Find("code").Each(func(_ int, code *goquery.Selection) {
+		if value := cleanText(code.Text()); value != "" {
+			codes = append(codes, value)
+		}
+	})
+	if len(codes) > 0 {
+		return codes
 	}
-	return cleanText(cell.Text())
+	for _, line := range splitLines(cell) {
+		if value := cleanText(line); value != "" {
+			codes = append(codes, value)
+		}
+	}
+	return codes
+}
+
+// splitLines reads a cell's text with <br> treated as a line break. Text()
+// alone concatenates text nodes without any separator, which fuses codes that
+// markup is the only thing keeping apart.
+func splitLines(cell *goquery.Selection) []string {
+	var lines []string
+	var line strings.Builder
+	var walk func(*goquery.Selection)
+	walk = func(selection *goquery.Selection) {
+		selection.Contents().Each(func(_ int, node *goquery.Selection) {
+			switch {
+			case node.Is("br"):
+				lines = append(lines, line.String())
+				line.Reset()
+			case node.Contents().Length() > 0:
+				walk(node)
+			default:
+				line.WriteString(node.Text())
+			}
+		})
+	}
+	walk(cell)
+	return append(lines, line.String())
 }
 
 func splitRewards(cell *goquery.Selection) []string {
